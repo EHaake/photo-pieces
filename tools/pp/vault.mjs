@@ -67,6 +67,18 @@ export function openVault(content) {
     );
   };
 
+  /** To git, a file iCloud took away looks like one the author deleted. */
+  const stopIfAway = async () => {
+    const away = (await readdir(content, { recursive: true })).filter(
+      (f) => !f.startsWith('.pp/') && /(?:^|\/)\.[^/]+\.icloud$/.test(f),
+    );
+    if (away.length > 0) {
+      throw new Stop(
+        `iCloud has taken these files off this Mac to save room:\n  ${away.join('\n  ')}\nIn Finder, choose "Download Now" for them, then run it again.`,
+      );
+    }
+  };
+
   const vault = {
     content,
     git,
@@ -100,8 +112,10 @@ export function openVault(content) {
      */
     async place(path, body) {
       const file = join(content, path);
-      if (existsSync(file)) await copyFile(file, await asideFor(path));
+      const replaced = existsSync(file);
+      if (replaced) await copyFile(file, await asideFor(path));
       await swapIn(file, body);
+      return replaced;
     },
     async keepCopy(path, text) {
       const to = await asideFor(join('other-mac', path));
@@ -132,21 +146,31 @@ export function openVault(content) {
         if (!existsSync(await inGit('pp-merging'))) {
           throw new Stop('A merge was left half done in the content folder. Ask Claude to look.');
         }
-        await must('merge', '--abort');
+        // He may have written in the files since, so they are kept.
+        const kept = [];
+        for (const file of names(await must('diff', '--name-only', '-z', 'HEAD'))) {
+          if (!existsSync(join(content, file))) continue;
+          const to = await asideFor(join('half-merged', file));
+          await copyFile(join(content, file), to);
+          kept.push(to);
+        }
+        await must('reset', '-q', '--hard', 'HEAD');
+        await rm(await inGit('pp-merging'), { force: true });
+        throw new Stop(
+          [
+            "The last run was cut off while bringing in the other Mac's text. This Mac's text",
+            'is back as it was before that. Copies of the half-finished files are here:',
+            ...kept.map((f) => `  ${f}`),
+            'If you wrote in one of them since, copy your words back. Then run it again.',
+          ].join('\n'),
+        );
       }
       const branch = (await git('symbolic-ref', '--short', 'HEAD')).out;
       if (branch !== 'main') {
         throw new Stop(`The content repository is on "${branch}", not "main". Ask Claude to look.`);
       }
       stopForImages(names(await must('ls-files', '-z')), 'The content repository');
-      const away = (await readdir(content, { recursive: true })).filter((f) =>
-        /(?:^|\/)\.[^/]+\.icloud$/.test(f),
-      );
-      if (away.length > 0) {
-        throw new Stop(
-          `iCloud has taken these files off this Mac to save room:\n  ${away.join('\n  ')}\nIn Finder, choose "Download Now" for them, then run it again.`,
-        );
-      }
+      await stopIfAway();
     },
 
     /** Switches on what a copy of a repository doesn't bring along. */
@@ -161,6 +185,7 @@ export function openVault(content) {
 
     /** Commits whatever text changed here. */
     async commit(message) {
+      await stopIfAway();
       await must('add', '-A');
       if ((await git('diff', '--cached', '--quiet')).ok) return;
       await must('commit', '-q', '-m', message);

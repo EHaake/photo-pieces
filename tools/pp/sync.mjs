@@ -84,9 +84,10 @@ async function bringPhotos(vault, storage, talk, { putBack = false, wanted = () 
   // Room first, then arrivals: on a Mac, Ridge.jpg and ridge.jpg are one file.
   for (const path of leaving) await vault.setAside(path);
   let done = 0;
+  const replaced = [];
   await eachOf(coming, 4, async (path) => {
     const body = await storage.get(path, record[path]);
-    await vault.place(path, body);
+    if (await vault.place(path, body)) replaced.push(path);
     done += 1;
     if (done % 10 === 0) talk.say(`  ${done} of ${coming.length} photos fetched`);
   });
@@ -94,8 +95,11 @@ async function bringPhotos(vault, storage, talk, { putBack = false, wanted = () 
   if (leaving.length > 0) {
     talk.say(listed('Removed on the other Mac, so set aside here:', leaving));
   }
-  if (leaving.length > 0 || coming.some((path) => here[path])) {
-    talk.say(`The older files are kept in ${vault.asideFolder}`);
+  if (replaced.length > 0) {
+    talk.say(listed('These took the place of a different version here:', replaced.sort()));
+  }
+  if (leaving.length + replaced.length > 0) {
+    talk.say(`The versions this Mac had are kept in ${vault.asideFolder}`);
   }
   const now = await vault.photos();
   return { now, record, last };

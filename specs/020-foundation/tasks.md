@@ -26,7 +26,7 @@ setup and check. `T2007` is `review: per-task`, since it moves his photos.
 ## Phase 2: publishing
 
 - [x] **T2006** The sync table as a pure function. Verify: every combination of the three states is enumerated.
-- [ ] **T2007** `pp setup`, `check`, `publish`, `fetch`. Verify: two
+- [x] **T2007** `pp setup`, `check`, `publish`, `fetch`. Verify: two
       temporary "Macs", a real local git remote and a fake storage server
       run through new, replaced, removed, stale, conflict, interruption at each step and
       a location, end to end.
@@ -61,3 +61,5 @@ setup and check. `T2007` is `review: per-task`, since it moves his photos.
 | 2026-12-25 | T2009, T2010 | the session | Pages done ahead of the command, since they needed nothing from it. The glide seen in Chromium with photos held back 1.5 s: two faults found and fixed (the frame had no size until the photo came; the photo went pale mid-way) |
 | 2026-12-25 | Review of phase 1 and the pages | Opus, 123k tokens | Seven blocking, all reproduced, all fixed with a test each |
 | 2026-12-25 | T2006–T2008 | the session | Two Macs, a real git remote and a stand-in storage. Six rules broken on purpose, each caught. Compared with the published record, not the local one, so a broken-off publish can't look like the other Mac |
+| 2026-12-25 | T2007's own review | Opus, 110k tokens | Nine blocking, all reproduced, all fixed with a test each |
+| 2026-12-25 | T2007 re-review | Opus, 89k tokens | Six resolved, three in part, four new gaps. Fixed as it proposed, tests added; for the final sweep to look at again, since the cap is one re-review |

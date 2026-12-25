@@ -41,10 +41,10 @@ export async function setup(talk) {
   }
   const content = await realpath(folder);
   const vault = openVault(content);
-  await vault.ready();
-  await vault.guard();
   // A fresh copy has no photos yet, which must not look like removing them.
   if (empty) await vault.remember({});
+  await vault.ready();
+  await vault.guard();
 
   const storage = {
     ...old.storage,

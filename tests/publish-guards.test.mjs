@@ -139,6 +139,21 @@ describe('the text', { timeout: 60_000 }, () => {
     expect(git(origin, 'ls-tree', '-r', '--name-only', 'main')).toContain('north-cove.md');
   });
 
+  it('that iCloud takes off this Mac in the middle of a publish is not removed either', async () => {
+    write(studio.folder, { 'photographs/new.jpg': await picture('red') });
+    await studio.run(publish);
+    store.onGet = () =>
+      renameSync(laptop.path('places/north-cove.md'), laptop.path('places/.north-cove.md.icloud'));
+    await expect(laptop.run(publish)).rejects.toThrow(/iCloud/);
+    expect(git(origin, 'ls-tree', '-r', '--name-only', 'main')).not.toContain('icloud');
+  });
+
+  it('is published though iCloud took away an old copy set aside', async () => {
+    write(studio.folder, { '.pp/set-aside/then/photographs/.old.jpg.icloud': '' });
+    await studio.run(publish);
+    expect(studio.said.join()).toMatch(/Nothing has changed/);
+  });
+
   it('stops for an image put into git online, before it can land on a photo here', async () => {
     const other = join(tempDir(), 'other');
     execFileSync('git', ['clone', '-q', origin, other]);

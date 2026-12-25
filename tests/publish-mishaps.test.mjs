@@ -87,6 +87,7 @@ describe('when something goes wrong', { timeout: 60_000 }, () => {
     expect(laptop.print('photographs/new.jpg')).toBe(studio.print('photographs/new.jpg'));
     const kept = laptop.aside().find((f) => f.endsWith('new.jpg'));
     expect(readFileSync(laptop.path(`.pp/set-aside/${kept}`)).equals(mine)).toBe(true);
+    expect(laptop.said.join('\n')).toMatch(/different version here:\n {2}photographs\/new\.jpg/);
   });
 
   it('stops for two photos whose names differ only by capitals', async () => {
@@ -120,13 +121,24 @@ describe('when something goes wrong', { timeout: 60_000 }, () => {
     git(laptop.folder, 'fetch', '-q', 'origin', 'main');
     expect(() => git(laptop.folder, 'merge', '-q', 'FETCH_HEAD')).toThrow();
     await expect(laptop.run(publish)).rejects.toThrow(/left half done/);
-    write(laptop.folder, { '.git/pp-merging': '' });
+    write(laptop.folder, {
+      '.git/pp-merging': '',
+      'places/north-cove.md': '---\ntitle: Typed since\ntimezone: UTC\n---\n',
+    });
+    await expect(laptop.run(publish)).rejects.toThrow(/cut off[\s\S]*north-cove/);
+    const kept = laptop.aside().find((f) => f.endsWith('north-cove.md'));
+    expect(readFileSync(laptop.path(`.pp/set-aside/${kept}`), 'utf8')).toContain('Typed since');
     await laptop.run(publish);
     expect(Object.keys(recordOnline())).toHaveLength(8);
   });
 
   it('brings every photo back to a Mac that lost its folder and was set up again', async () => {
     rmSync(laptop.folder, { recursive: true });
+    // The first try is cut short, after the copy but before the end.
+    const { settings } = store;
+    store.settings = { ...settings, keyId: 'WRONG' };
+    await expect(mac('laptop', store, origin, dirname(laptop.folder))).rejects.toThrow(/refused/);
+    store.settings = settings;
     const again = await mac('laptop', store, origin, dirname(laptop.folder));
     await again.run(fetch);
     expect(again.print(RIDGE)).toBe(studio.print(RIDGE));
