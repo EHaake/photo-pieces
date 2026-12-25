@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -128,65 +127,5 @@ describe('publishing from two Macs', { timeout: 60_000 }, () => {
     await studio.run(publish);
     expect(studio.asked).toEqual([]);
     expect(studio.said.join('\n')).toMatch(/Moved photos:/);
-  });
-
-  it('picks up after photos stopped half way, and the site is untouched meanwhile', async () => {
-    const before = recordOnline();
-    for (const c of ['red', 'green', 'blue', 'white', 'black', 'gray']) {
-      write(studio.folder, { [`photographs/${c}.jpg`]: await picture(c) });
-    }
-    const puts = () => store.seen.filter((s) => s.startsWith('PUT')).length;
-    store.breakAfter = puts() + 2;
-    await expect(studio.run(publish)).rejects.toThrow(/storage answered with an error/);
-    expect(recordOnline()).toEqual(before);
-    store.breakAfter = Infinity;
-    const at = puts();
-    await studio.run(publish);
-    expect(puts() - at).toBe(4);
-    expect(Object.keys(recordOnline())).toHaveLength(12);
-  });
-
-  it('picks up after the text could not be sent, even if the photo changed since', async () => {
-    write(studio.folder, { 'photographs/new.jpg': await picture('red') });
-    renameSync(origin, `${origin}-away`);
-    await expect(studio.run(publish)).rejects.toThrow(/can't be reached/);
-    renameSync(`${origin}-away`, origin);
-    write(origin, { 'hooks/pre-receive': '#!/bin/sh\nexit 1\n' });
-    execFileSync('chmod', ['+x', join(origin, 'hooks/pre-receive')]);
-    await expect(studio.run(publish)).rejects.toThrow(/text couldn't be sent|published a moment/);
-    rmSync(join(origin, 'hooks/pre-receive'));
-    write(studio.folder, { 'photographs/new.jpg': await picture('green') });
-    await studio.run(publish);
-    expect(recordOnline()['photographs/new.jpg']).toBe(studio.print('photographs/new.jpg'));
-  });
-
-  it('stores a photo again if it arrived damaged', async () => {
-    write(studio.folder, { 'photographs/new.jpg': await picture('red') });
-    store.damage = true;
-    await expect(studio.run(publish)).rejects.toThrow(/arrived damaged/);
-    store.damage = false;
-    await studio.run(publish);
-    await laptop.run(fetch);
-    expect(laptop.print('photographs/new.jpg')).toBe(studio.print('photographs/new.jpg'));
-  });
-
-  it('will not put a damaged photo in place', async () => {
-    write(studio.folder, { [DOCK]: await picture('red') });
-    studio.answers = [true];
-    await studio.run(publish);
-    const old = laptop.print(DOCK);
-    store.files.set(`photos/${studio.print(DOCK)}.jpg`, Buffer.from('nonsense'));
-    await expect(laptop.run(fetch)).rejects.toThrow(/dock\.jpg arrived damaged/);
-    expect(laptop.print(DOCK)).toBe(old);
-  });
-
-  it('takes photos added on both at once', async () => {
-    write(studio.folder, { 'photographs/a.jpg': await picture('red') });
-    write(laptop.folder, { 'photographs/b.jpg': await picture('blue') });
-    await studio.run(publish);
-    await laptop.run(publish);
-    await studio.run(fetch);
-    expect(studio.has('photographs/b.jpg')).toBe(true);
-    expect(Object.keys(recordOnline())).toHaveLength(8);
   });
 });

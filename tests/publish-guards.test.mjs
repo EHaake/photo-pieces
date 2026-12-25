@@ -1,14 +1,14 @@
-import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hasLocation } from '../src/library/gps.mjs';
 import { fingerprint } from '../src/library/record.mjs';
 import { openStorage } from '../src/library/storage.mjs';
-import { check, publish } from '../tools/pp/sync.mjs';
+import { check, fetch, publish } from '../tools/pp/sync.mjs';
 import { fixture, repo, tempDir, write } from './helpers.mjs';
-import { DOCK, RIDGE, git, recordOnline as onlineRecord, twoMacs } from './macs.mjs';
+import { DOCK, RIDGE, git, picture, recordOnline as onlineRecord, twoMacs } from './macs.mjs';
 
 let store;
 let origin;
@@ -85,6 +85,71 @@ describe('the text', { timeout: 60_000 }, () => {
 
     await laptop.run(publish, { keepMine: true });
     expect(git(origin, 'show', `main:${ENTRY}`)).toContain('From the laptop.');
+  });
+
+  it('is not thrown away unseen: keeping mine shows a newer version first', async () => {
+    change(studio, 'First from the studio.');
+    await studio.run(publish);
+    change(laptop, 'From the laptop.');
+    // Asked for before anything was shown, it still shows and stops.
+    await expect(laptop.run(publish, { keepMine: true })).rejects.toThrow(/both Macs/);
+    change(studio, 'Second from the studio.');
+    await studio.run(publish);
+    await expect(laptop.run(publish, { keepMine: true })).rejects.toThrow(/both Macs/);
+    expect(git(origin, 'show', `main:${ENTRY}`)).toContain('Second from the studio.');
+    const kept = laptop.aside().filter((f) => f.endsWith('index.md'));
+    const words = kept.map((f) => readFileSync(laptop.path(`.pp/set-aside/${f}`), 'utf8')).join();
+    expect(words).toContain('Second from the studio.');
+    await laptop.run(publish, { keepMine: true });
+    expect(git(origin, 'show', `main:${ENTRY}`)).toContain('From the laptop.');
+  });
+
+  it('removed here and changed there stays removed when mine is kept', async () => {
+    const place = (title) => ({ 'places/cape.md': `---\ntitle: ${title}\ntimezone: UTC\n---\n` });
+    write(studio.folder, place('Cape'));
+    await studio.run(publish);
+    await laptop.run(fetch);
+    write(studio.folder, place('The cape'));
+    await studio.run(publish);
+    rmSync(laptop.path('places/cape.md'));
+    await expect(laptop.run(publish)).rejects.toThrow(/both Macs/);
+    await laptop.run(publish, { keepMine: true });
+    expect(laptop.has('places/cape.md')).toBe(false);
+    expect(git(origin, 'ls-tree', '-r', '--name-only', 'main')).not.toContain('cape.md');
+  });
+
+  it('typed while a question is open waits for the next publish', async () => {
+    write(studio.folder, { [DOCK]: await picture('red') });
+    studio.answers = [
+      () => {
+        change(studio, 'Half a sen');
+        return true;
+      },
+    ];
+    await studio.run(publish);
+    expect(git(origin, 'show', `main:${ENTRY}`)).not.toContain('Half a sen');
+    expect(readFileSync(studio.path(ENTRY), 'utf8')).toContain('Half a sen');
+    await studio.run(publish);
+    expect(git(origin, 'show', `main:${ENTRY}`)).toContain('Half a sen');
+  });
+
+  it('that iCloud took off this Mac is not taken for removed', async () => {
+    renameSync(studio.path('places/north-cove.md'), studio.path('places/.north-cove.md.icloud'));
+    await expect(studio.run(publish)).rejects.toThrow(/iCloud[\s\S]*north-cove/);
+    expect(git(origin, 'ls-tree', '-r', '--name-only', 'main')).toContain('north-cove.md');
+  });
+
+  it('stops for an image put into git online, before it can land on a photo here', async () => {
+    const other = join(tempDir(), 'other');
+    execFileSync('git', ['clone', '-q', origin, other]);
+    write(other, { [DOCK]: await picture('blue') });
+    git(other, 'add', '-f', DOCK);
+    git(other, '-c', 'user.name=x', '-c', 'user.email=x@example.com', 'commit', '-qm', 'x');
+    git(other, 'push', '-q', 'origin', 'HEAD:main');
+    write(laptop.folder, { [DOCK]: await picture('red') });
+    const mine = laptop.print(DOCK);
+    await expect(laptop.run(publish)).rejects.toThrow(/on GitHub holds image files/);
+    expect(laptop.print(DOCK)).toBe(mine);
   });
 
   it('never brings an image into git, even by force', async () => {

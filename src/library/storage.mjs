@@ -35,7 +35,7 @@ export function openStorage({ endpoint, account, bucket, keyId, secret }) {
   const isThere = async (key, body) => {
     const answer = await send(key, { method: 'HEAD' });
     const md5 = createHash('md5').update(body).digest('hex');
-    return answer.ok && answer.headers.get('etag')?.replaceAll('"', '') === md5;
+    return answer.ok && answer.headers.get('etag')?.replace(/^W\//, '').replaceAll('"', '') === md5;
   };
   const put = async (key, body) => {
     const answer = await send(key, {

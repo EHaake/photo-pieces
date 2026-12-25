@@ -19,8 +19,7 @@ export const picture = (colour) =>
     .toBuffer();
 
 /** A Mac: its own settings folder and its own copy, set up by `pp setup`. */
-async function mac(name, store, origin) {
-  const home = tempDir();
+export async function mac(name, store, origin, home = tempDir()) {
   const folder = join(home, 'content');
   const env = { PP_SETTINGS_DIR: join(home, 'settings') };
   const said = [];
@@ -53,7 +52,8 @@ async function mac(name, store, origin) {
     ask: async (question) => {
       asked.push(question);
       if (one.answers.length === 0) throw new Error(`Nobody expected: ${question}`);
-      return one.answers.shift();
+      const answer = one.answers.shift();
+      return typeof answer === 'function' ? answer() : answer;
     },
     line: async (question) => {
       if (/content folder/.test(question)) return folder;

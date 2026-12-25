@@ -1,7 +1,7 @@
 // `pp setup`: asks where the content is and how to reach the photo
 // storage, checks both, and remembers them for this Mac only.
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, readdir, realpath, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, realpath, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openStorage } from '../../src/library/storage.mjs';
@@ -30,7 +30,8 @@ export async function setup(talk) {
 
   const folder = folderFrom(await answer('The content folder', old.content));
   await mkdir(folder, { recursive: true });
-  if ((await readdir(folder)).filter((f) => f !== '.DS_Store').length === 0) {
+  const empty = (await readdir(folder)).filter((f) => f !== '.DS_Store').length === 0;
+  if (empty) {
     const from = await answer('It is empty. The address of the content repository on GitHub');
     try {
       execFileSync('git', ['clone', '-q', '--', from, folder], { stdio: 'inherit' });
@@ -42,6 +43,8 @@ export async function setup(talk) {
   const vault = openVault(content);
   await vault.ready();
   await vault.guard();
+  // A fresh copy has no photos yet, which must not look like removing them.
+  if (empty) await vault.remember({});
 
   const storage = {
     ...old.storage,
@@ -56,11 +59,13 @@ export async function setup(talk) {
 
   await mkdir(settingsDir(), { recursive: true, mode: 0o700 });
   const file = join(settingsDir(), 'settings.json');
+  const temp = `${file}.${process.pid}`;
   await writeFile(
-    file,
+    temp,
     `${JSON.stringify({ content, storage, ...(site === 'none yet' ? {} : { site }) }, null, 2)}\n`,
     { mode: 0o600 },
   );
-  await chmod(file, 0o600);
+  await chmod(temp, 0o600);
+  await rename(temp, file);
   talk.say('This Mac is set up. "pp fetch" brings the photos here.');
 }

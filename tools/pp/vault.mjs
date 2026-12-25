@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { eachOf } from '../../src/library/each.mjs';
 import { RECORD, fingerprint, isPhotoPath, parseRecord } from '../../src/library/record.mjs';
@@ -31,7 +31,7 @@ export function openVault(content) {
     if (!ok) throw new Stop(`git ${args[0]} didn't work: ${err || out}`);
     return out;
   };
-  const lines = (text) => text.split('\n').filter(Boolean);
+  const names = (text) => text.split('\0').filter(Boolean);
 
   const memory = join(
     settingsDir(),
@@ -47,6 +47,24 @@ export function openVault(content) {
     await writeFile(temp, body);
     await mkdir(dirname(file), { recursive: true });
     await rename(temp, file);
+  };
+
+  /** A free name in this run's set-aside folder. */
+  const asideFor = async (path) => {
+    let to = join(content, '.pp', 'set-aside', stamp, path);
+    for (let n = 2; existsSync(to); n += 1) {
+      to = join(content, '.pp', 'set-aside', `${stamp}-${n}`, path);
+    }
+    await mkdir(dirname(to), { recursive: true });
+    return to;
+  };
+  const inGit = async (name) => join(content, await must('rev-parse', '--git-path', name));
+  const stopForImages = (files, where) => {
+    const images = files.filter((f) => IMAGE.test(f));
+    if (images.length === 0) return;
+    throw new Stop(
+      `${where} holds image files, and it must not:\n  ${images.join('\n  ')}\nNothing was published. Ask Claude to take them out.`,
+    );
   };
 
   const vault = {
@@ -73,21 +91,20 @@ export function openVault(content) {
 
     /** Moves a photo out of the way. Nothing is ever deleted. */
     async setAside(path) {
-      let to = join(content, '.pp', 'set-aside', stamp, path);
-      for (let n = 2; existsSync(to); n += 1) {
-        to = join(content, '.pp', 'set-aside', `${stamp}-${n}`, path);
-      }
-      await mkdir(dirname(to), { recursive: true });
-      await rename(join(content, path), to);
+      await rename(join(content, path), await asideFor(path));
     },
-    /** Puts a photo in place, setting aside the one that was there. */
-    async place(path, body, replaces) {
-      if (replaces) await vault.setAside(path);
-      await swapIn(join(content, path), body);
+    /**
+     * Puts a photo in place. Whatever is there at that very moment is
+     * copied aside first and stays put until the swap, so breaking off
+     * half way never leaves a gap that looks like a removal.
+     */
+    async place(path, body) {
+      const file = join(content, path);
+      if (existsSync(file)) await copyFile(file, await asideFor(path));
+      await swapIn(file, body);
     },
-    async keepCopy(name, text) {
-      const to = join(content, '.pp', 'set-aside', stamp, 'other-mac', name);
-      await mkdir(dirname(to), { recursive: true });
+    async keepCopy(path, text) {
+      const to = await asideFor(join('other-mac', path));
       await writeFile(to, text);
       return to;
     },
@@ -111,16 +128,23 @@ export function openVault(content) {
         throw new Stop(`${content} isn't the content repository. Run "pp setup".`);
       }
       if ((await git('rev-parse', '-q', '--verify', 'MERGE_HEAD')).ok) {
-        throw new Stop('A merge was left half done in the content folder. Ask Claude to look.');
+        // One this command began and never finished can simply begin again.
+        if (!existsSync(await inGit('pp-merging'))) {
+          throw new Stop('A merge was left half done in the content folder. Ask Claude to look.');
+        }
+        await must('merge', '--abort');
       }
       const branch = (await git('symbolic-ref', '--short', 'HEAD')).out;
       if (branch !== 'main') {
         throw new Stop(`The content repository is on "${branch}", not "main". Ask Claude to look.`);
       }
-      const images = lines(await must('ls-files')).filter((f) => IMAGE.test(f));
-      if (images.length > 0) {
+      stopForImages(names(await must('ls-files', '-z')), 'The content repository');
+      const away = (await readdir(content, { recursive: true })).filter((f) =>
+        /(?:^|\/)\.[^/]+\.icloud$/.test(f),
+      );
+      if (away.length > 0) {
         throw new Stop(
-          `The content repository holds image files, and it must not:\n  ${images.join('\n  ')}\nNothing was published. Ask Claude to take them out of its history.`,
+          `iCloud has taken these files off this Mac to save room:\n  ${away.join('\n  ')}\nIn Finder, choose "Download Now" for them, then run it again.`,
         );
       }
     },
@@ -141,6 +165,12 @@ export function openVault(content) {
       if ((await git('diff', '--cached', '--quiet')).ok) return;
       await must('commit', '-q', '-m', message);
     },
+    /** Commits the record and nothing else, whatever was typed meanwhile. */
+    async commitRecord() {
+      await must('add', '--', RECORD);
+      if ((await git('diff', '--cached', '--quiet', '--', RECORD)).ok) return;
+      await must('commit', '-q', '-m', 'Photos', '--', RECORD);
+    },
 
     /**
      * Brings in what the other Mac published. The record is never merged:
@@ -152,30 +182,52 @@ export function openVault(content) {
         if (/couldn't find remote ref/i.test(err)) return;
         throw new Stop(`The content repository on GitHub can't be reached: ${err}`);
       }
+      // Checked before merging: git would write such an image over a photo here.
+      const coming = names(await must('ls-tree', '-r', '-z', '--name-only', 'FETCH_HEAD'));
+      stopForImages(coming, 'The content repository on GitHub');
+
+      const marker = await inGit('pp-merging');
+      await writeFile(marker, '');
+      try {
+        await vault.merge({ keepMine });
+      } finally {
+        await rm(marker, { force: true });
+      }
+    },
+    async merge({ keepMine }) {
       if ((await git('merge', '-q', '--no-edit', 'FETCH_HEAD')).ok) return;
-      const clashes = lines((await git('diff', '--name-only', '--diff-filter=U')).out);
+      const clashes = names((await git('diff', '--name-only', '-z', '--diff-filter=U')).out);
       if (clashes.length === 0) {
         await git('merge', '--abort');
         throw new Stop("The other Mac's text couldn't be brought in. Ask Claude to look.");
       }
       const text = clashes.filter((f) => f !== RECORD);
-      if (text.length > 0 && !keepMine) {
+      // "Keep mine" only counts for a version of theirs he has been shown.
+      const shownFile = await inGit('pp-shown.json');
+      const shown = existsSync(shownFile) ? JSON.parse(await readFile(shownFile, 'utf8')) : {};
+      const theirs = {};
+      for (const file of text) {
+        const blob = await git('rev-parse', '-q', '--verify', `:3:${file}`);
+        theirs[file] = blob.ok ? blob.out : 'removed';
+      }
+      if (text.length > 0 && !(keepMine && text.every((f) => shown[f] === theirs[f]))) {
         const copies = [];
         for (const file of text) {
-          const theirs = await git('show', `:3:${file}`);
-          if (theirs.ok) copies.push(await vault.keepCopy(file, `${theirs.out}\n`));
+          if (theirs[file] === 'removed') {
+            copies.push(`${file} was removed there`);
+            continue;
+          }
+          const { out } = await git('show', `:3:${file}`);
+          copies.push(await vault.keepCopy(file, `${out}\n`));
         }
         await must('merge', '--abort');
+        await writeFile(shownFile, JSON.stringify(theirs));
         throw new Stop(
           [
             'This text was changed on both Macs, so nothing was published:',
             ...text.map((f) => `  ${f}`),
-            ...(copies.length > 0
-              ? [
-                  "The other Mac's version is saved here, to copy from:",
-                  ...copies.map((f) => `  ${f}`),
-                ]
-              : []),
+            "The other Mac's version is saved here, to copy from:",
+            ...copies.map((f) => `  ${f}`),
             'Put what you want to keep in the file here, then run "pp publish --keep-mine".',
           ].join('\n'),
         );
@@ -183,18 +235,19 @@ export function openVault(content) {
       for (const file of clashes) {
         const side = file === RECORD ? '--theirs' : '--ours';
         if ((await git('checkout', side, '--', file)).ok) await must('add', '--', file);
-        else await must('rm', '-q', '--cached', '--ignore-unmatch', '--', file);
+        else await must('rm', '-q', '-f', '--ignore-unmatch', '--', file);
       }
       await must('commit', '-q', '--no-edit');
+      await rm(shownFile, { force: true });
     },
 
     /** Text files that differ from what is published. */
     async changedText() {
       const published = (await git('rev-parse', '-q', '--verify', 'origin/main')).ok;
       const out = published
-        ? await must('diff', '--name-only', 'origin/main', 'HEAD')
-        : await must('ls-files');
-      return lines(out).filter((f) => f !== RECORD);
+        ? await must('diff', '--name-only', '-z', 'origin/main', 'HEAD')
+        : await must('ls-files', '-z');
+      return names(out).filter((f) => f !== RECORD);
     },
     async isPublished() {
       const [here, there] = [await git('rev-parse', 'HEAD'), await git('rev-parse', 'origin/main')];
@@ -203,7 +256,7 @@ export function openVault(content) {
     async push() {
       const { ok, err } = await git('push', '-q', 'origin', 'HEAD:main');
       if (ok) return;
-      if (/rejected|fetch first|non-fast-forward/i.test(err)) {
+      if (/fetch first|non-fast-forward/i.test(err)) {
         throw new Stop('The other Mac published a moment ago. Run "pp publish" again.');
       }
       throw new Stop(

@@ -6,7 +6,7 @@ import { onTestFinished } from 'vitest';
 export async function fakeStorage() {
   const files = new Map();
   const seen = [];
-  const store = { files, seen, breakAfter: Infinity, damage: false };
+  const store = { files, seen, breakAfter: Infinity, damage: false, weak: false, onGet: null };
   const server = createServer((request, response) => {
     const chunks = [];
     request.on('data', (chunk) => chunks.push(chunk));
@@ -30,7 +30,8 @@ export async function fakeStorage() {
       }
       const body = files.get(key);
       if (!body) return answer(404);
-      const etag = `"${createHash('md5').update(body).digest('hex')}"`;
+      if (request.method === 'GET') store.onGet?.(key);
+      const etag = `${store.weak ? 'W/' : ''}"${createHash('md5').update(body).digest('hex')}"`;
       return answer(200, { etag, 'content-length': body.length }, body);
     });
   });

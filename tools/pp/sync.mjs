@@ -65,12 +65,28 @@ async function bringPhotos(vault, storage, talk, { putBack = false, wanted = () 
   ];
   if (putBack) coming.push(...plan.replaced, ...plan.removed);
 
+  // On a Mac, IMG.jpg and img.jpg are one file, so one would replace the other.
+  const staying = Object.keys(here).filter((path) => !leaving.includes(path));
+  const twins = coming.flatMap((path) =>
+    staying
+      .filter((other) => other !== path && other.toLowerCase() === path.toLowerCase())
+      .map((other) => `${other} here, ${path} on the other Mac`),
+  );
+  if (twins.length > 0) {
+    throw new Stop(
+      listed(
+        'Two different photos have the same name but for capitals. Rename yours first:',
+        twins,
+      ),
+    );
+  }
+
   // Room first, then arrivals: on a Mac, Ridge.jpg and ridge.jpg are one file.
   for (const path of leaving) await vault.setAside(path);
   let done = 0;
   await eachOf(coming, 4, async (path) => {
     const body = await storage.get(path, record[path]);
-    await vault.place(path, body, Boolean(here[path]));
+    await vault.place(path, body);
     done += 1;
     if (done % 10 === 0) talk.say(`  ${done} of ${coming.length} photos fetched`);
   });
@@ -118,6 +134,8 @@ export async function publish(vault, storage, talk, { site, keepMine = false } =
   const brought = await bringPhotos(vault, storage, talk, { wanted: (path) => wanted.has(path) });
   await vault.remember(settled(brought.now, brought.record, brought.last));
 
+  // What is checked is what is sent: anything typed after this waits.
+  await vault.commit('Text');
   await checkLibrary(vault, talk);
 
   let { here, record, plan } = await situation(vault);
@@ -132,7 +150,7 @@ export async function publish(vault, storage, talk, { site, keepMine = false } =
     for (const path of located) {
       try {
         const clean = await withoutLocation(await vault.read(path), path);
-        await vault.place(path, clean, true);
+        await vault.place(path, clean);
       } catch (error) {
         refused.push(`${path}: ${error.message}`);
       }
@@ -186,7 +204,7 @@ export async function publish(vault, storage, talk, { site, keepMine = false } =
   });
 
   await vault.writeRecord(recordText(here));
-  await vault.commit('Photos');
+  await vault.commitRecord();
   await vault.push();
   await vault.remember(here);
   talk.say(`Published. The site updates in a few minutes${site ? `: ${site}` : ''}`);
