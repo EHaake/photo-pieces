@@ -19,7 +19,7 @@ is it what a blog or a gallery would do by default?
   may differ.
 - **Code here, content elsewhere.** Words live in the content repository,
   photos in object storage. This repository holds only test content.
-- **Words we use.** A *piece* is a photograph, a journal entry or a place.
+- **Words we use.** A _piece_ is a photograph, a journal entry or a place.
   "Piece" never appears in an address or a menu. A gallery is a curated
   set and is secondary.
 - **The look comes from an approved sketch,** never from a template.
@@ -28,7 +28,7 @@ is it what a blog or a gallery would do by default?
 
 - Blocks are a closed set: how a photo sits on the page. An unknown block
   fails the build.
-- A *study* is an interactive visualization inside a piece, shared or made
+- A _study_ is an interactive visualization inside a piece, shared or made
   for one piece. All studies use one mechanism and live in `src/studies/`.
 - Every study declares what it needs, works by touch and keyboard, has a
   still version, loads only where used, and adds no outside library unless
