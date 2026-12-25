@@ -17,7 +17,7 @@ jobs:
           DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK }}
         run: |
           if [ -z "$DEPLOY_HOOK" ]; then
-            echo "The DEPLOY_HOOK secret isn't set, so the site wasn't told." >&2
-            exit 1
+            echo "::warning::The DEPLOY_HOOK secret isn't set, so the site wasn't told."
+            exit 0
           fi
           curl --fail --silent --show-error --retry 3 -X POST "$DEPLOY_HOOK" > /dev/null
