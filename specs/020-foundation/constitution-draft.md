@@ -33,6 +33,8 @@ is it what a blog or a gallery would do by default?
 - Every study declares what it needs, works by touch and keyboard, has a
   still version, loads only where used, and adds no outside library unless
   its spec names one.
+- **The page scrolls normally.** Scrolling moves the page. It never holds the
+  page in place while a photo changes.
 - A study made for one piece becomes shared when a second piece wants it.
 
 ## Photos
