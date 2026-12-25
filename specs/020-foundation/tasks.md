@@ -42,7 +42,7 @@ setup and check. `T2007` is `review: per-task`, since it moves his photos.
       id or file fingerprint.
 - [x] **T2010** The glide. Verify in Chromium: the photo is carried both
       ways, reduced motion gets none, no console errors.
-- [ ] **T2011** Setup steps in plain language. Verify: the photographer
+- [ ] **T2011** Setup steps in plain language: https://claude.ai/artifact/SWf78tnScuvhb2Eo2z3EqN Verify: the photographer
       follows them on both Macs.
 - [ ] **T2012** The photographer's check: the acceptance criteria that need
       his accounts, his Macs and Safari, including that every address
@@ -63,3 +63,4 @@ setup and check. `T2007` is `review: per-task`, since it moves his photos.
 | 2026-12-25 | T2006–T2008 | the session | Two Macs, a real git remote and a stand-in storage. Six rules broken on purpose, each caught. Compared with the published record, not the local one, so a broken-off publish can't look like the other Mac |
 | 2026-12-25 | T2007's own review | Opus, 110k tokens | Nine blocking, all reproduced, all fixed with a test each |
 | 2026-12-25 | T2007 re-review | Opus, 89k tokens | Six resolved, three in part, four new gaps. Fixed as it proposed, tests added; for the final sweep to look at again, since the cap is one re-review |
+| 2026-12-25 | T2011 | the session | Steps written; the private content repository created with its starter. A fresh clone installs, builds and answers `pp`. Waiting on the photographer |
