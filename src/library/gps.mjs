@@ -4,17 +4,37 @@ import exifr from 'exifr';
 import sharp from 'sharp';
 import { extensionOf } from './names.mjs';
 
+const isJpeg = (buffer) => buffer[0] === 0xff && buffer[1] === 0xd8;
+const isTiff = (buffer) => ['II*\0', 'MM\0*'].includes(buffer.toString('latin1', 0, 4));
+
 const GPS_POINTER = 0x8825;
 const GPS_VERSION = 0;
 const TYPE_BYTES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
 const XMP_GPS =
   /GPS(?:Dest)?(?:Latitude|Longitude|Position|Altitude|DateStamp|TimeStamp|AreaInformation|ImgDirection|Bearing|Distance|MapDatum)/i;
+// The same thing without the "GPS", as drones and older tools write it.
+const NAMED = String.raw`[\w-]+:(?:GPS\w+|\w*(?:latitude|longitude)\w*|lat|long|lon)`;
+const COORDINATE = new RegExp(
+  String.raw`[\w-]+:(?:\w*(?:latitude|longitude)\w*|lat|long|lon)\s*(?:=\s*["']|>)`,
+  'i',
+);
+// Old tools tuck a whole camera-data block into a PNG as text. It isn't
+// worth decoding: a file that has one is treated as carrying a location.
+const PNG_PROFILE = /Raw profile type (?:exif|APP1|xmp)/i;
+const inText = (text) => XMP_GPS.test(text) || COORDINATE.test(text);
 
-/** Every camera-data block in a JPEG, embedded previews included. */
-function* tiffBlocks(buffer) {
+/** Where each camera-data block starts: a TIFF is one, a JPEG holds some. */
+function* blockStarts(buffer) {
+  if (isTiff(buffer)) yield 0;
   const mark = Buffer.from('Exif\0\0', 'latin1');
   for (let at = buffer.indexOf(mark); at !== -1; at = buffer.indexOf(mark, at + 1)) {
-    const start = at + mark.length;
+    yield at + mark.length;
+  }
+}
+
+/** Every camera-data block, embedded previews included. */
+function* tiffBlocks(buffer) {
+  for (const start of blockStarts(buffer)) {
     const order = buffer.toString('latin1', start, start + 2);
     if (order !== 'II' && order !== 'MM') continue;
     const little = order === 'II';
@@ -43,10 +63,8 @@ function* gpsTables(buffer) {
   }
 }
 
-const isJpeg = (buffer) => buffer[0] === 0xff && buffer[1] === 0xd8;
-
 export async function hasLocation(buffer) {
-  if (isJpeg(buffer)) {
+  if (isJpeg(buffer) || isTiff(buffer)) {
     for (const { t, table, count } of gpsTables(buffer)) {
       for (let i = 0; i < count; i += 1) {
         const entry = table + 2 + i * 12;
@@ -55,7 +73,7 @@ export async function hasLocation(buffer) {
         if (t.u16(entry) !== GPS_VERSION) return true;
       }
     }
-    return XMP_GPS.test(buffer.toString('latin1'));
+    return inText(buffer.toString('latin1'));
   }
   const meta = await sharp(buffer).metadata();
   if (meta.exif) {
@@ -68,7 +86,8 @@ export async function hasLocation(buffer) {
     );
     if (found) return true;
   }
-  return Boolean(meta.xmp && XMP_GPS.test(meta.xmp.toString('utf8')));
+  if (meta.format === 'png' && PNG_PROFILE.test(buffer.toString('latin1'))) return true;
+  return Boolean(meta.xmp && inText(meta.xmp.toString('utf8')));
 }
 
 /**
@@ -100,9 +119,9 @@ export async function withoutLocation(buffer, file = 'photo.jpg') {
   out = Buffer.from(
     out
       .toString('latin1')
-      .replace(/<(\w+:GPS\w+)(?:\s[^<>]*)?>[\s\S]{0,4000}?<\/\1>/g, blank)
-      .replace(/<\w+:GPS\w+[^<>]*\/>/g, blank)
-      .replace(/\w+:GPS\w+\s*=\s*(?:"[^"]*"|'[^']*')/g, blank),
+      .replace(new RegExp(`<(${NAMED})(?:\\s[^<>]*)?>[\\s\\S]{0,4000}?</\\1>`, 'gi'), blank)
+      .replace(new RegExp(`<${NAMED}(?:\\s[^<>]*)?/>`, 'gi'), blank)
+      .replace(new RegExp(`${NAMED}\\s*=\\s*(?:"[^"]*"|'[^']*')`, 'gi'), blank),
     'latin1',
   );
   if (out.length !== buffer.length || (await hasLocation(out))) {

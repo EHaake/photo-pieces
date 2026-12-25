@@ -9,6 +9,8 @@ export const PHOTO_EXTENSIONS = Object.freeze([
   'tif',
   'tiff',
 ]);
+/** Known as photos, so a private one is handled, but no browser shows them. */
+export const UNPUBLISHABLE = Object.freeze(['tif', 'tiff']);
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** What a photo's file name may hold, since the name becomes an address. */
 export const PHOTO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;

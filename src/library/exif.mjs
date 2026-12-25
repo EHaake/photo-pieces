@@ -4,6 +4,7 @@
 // so a change in exifr can't widen it. The scan of the built site
 // (scripts/check-no-gps.mjs) is the last barrier.
 import exifr from 'exifr';
+import sharp from 'sharp';
 
 export const TAGS = Object.freeze([
   'Make',
@@ -36,11 +37,18 @@ const OPTIONS = Object.freeze({
 export async function readTags(file) {
   let raw;
   try {
-    raw = await exifr.parse(file, OPTIONS);
+    raw = await exifr.parse(file, OPTIONS).catch((error) => {
+      if (/unknown file format/i.test(error.message)) return undefined;
+      throw error;
+    });
+    // exifr can't open every WebP and AVIF, but sharp can, and hands over
+    // the same block for exifr to read under the same limits.
+    if (!TAGS.some((tag) => raw?.[tag] !== undefined)) {
+      const { exif } = await sharp(file).metadata();
+      const start = exif?.indexOf('Exif\0\0') === 0 ? 6 : 0;
+      if (exif) raw = await exifr.parse(exif.subarray(start), OPTIONS);
+    }
   } catch (error) {
-    // exifr knows no container for some WebP files; they hold no tags it
-    // could read. A file that can't be opened at all is still an error.
-    if (/unknown file format/i.test(error.message)) return {};
     throw new Error(`could not read the photo's details: ${error.message}`, { cause: error });
   }
   const out = {};

@@ -49,7 +49,10 @@ const everyWord = (dir) =>
 
 describe('the built site', { timeout: 120_000 }, () => {
   it('has the public photos, and no trace of drafts or private files', async () => {
-    const content = contentWith();
+    const entry = 'journal/fog-lifting/index.md';
+    const text = readFileSync(repo(`tests/content/${entry}`), 'utf8');
+    const remark = 'Seen %%appear nowhere%% from above.\n\n<!-- appear nowhere -->\n';
+    const content = contentWith({ [entry]: `${text}\n${remark}` });
     const { code, out, dist } = await build(content);
     expect(code, out).toBe(0);
     const names = everyName(dist).join('\n');
@@ -121,6 +124,14 @@ describe('after the build', () => {
     const { code, out } = await finish(dist, content);
     expect(code).toBe(1);
     expect(out).toContain('is the hidden photo journal/not-ready/secret.jpg');
+  });
+
+  it('fails on a link to a hidden photo', async () => {
+    const dist = site({});
+    writeFileSync(join(dist, 'index.html'), '<a href="/photographs/unfinished/">x</a>');
+    const { code, out } = await finish(dist, contentWith());
+    expect(code).toBe(1);
+    expect(out).toContain('links to /photographs/unfinished/, a hidden photo');
   });
 
   it('removes an original that no page uses', async () => {

@@ -50,6 +50,9 @@ for (const photo of library.photos) {
   if (photo.hidden && existsSync(join(root, photoUrl(photo.id)))) {
     leaks.push(`${photoUrl(photo.id)} is a page for the hidden photo ${photo.path}`);
   }
+  if (photo.hidden && written.includes(photoUrl(photo.id))) {
+    leaks.push(`a page links to ${photoUrl(photo.id)}, a hidden photo`);
+  }
 }
 if (leaks.length > 0) {
   console.error(`[hidden] ${leaks.length} hidden things are in the built site:`);

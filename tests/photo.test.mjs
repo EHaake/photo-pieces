@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { crc32 } from 'node:zlib';
 import exifr from 'exifr';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { mainColours } from '../src/library/colours.mjs';
 import { exposureOf, readTags, TAGS } from '../src/library/exif.mjs';
 import { hasLocation, withoutLocation } from '../src/library/gps.mjs';
-import { fixture } from './helpers.mjs';
+import { fixture, tempDir } from './helpers.mjs';
 
 const gps = () => readFileSync(fixture('gps.jpg'));
 
@@ -21,6 +22,14 @@ describe('the reader', () => {
     const tags = await readTags(fixture('gps.jpg'));
     expect(tags.DateTimeOriginal).toBe('2026:08:28 06:41:12');
     expect(tags.OffsetTimeOriginal).toBe('-07:00');
+  });
+
+  it.each(['webp', 'avif', 'png'])('reads a %s as well as a JPEG', async (kind) => {
+    const dir = tempDir();
+    await sharp(fixture('gps.jpg')).keepExif().toFormat(kind).toFile(`${dir}/a.${kind}`);
+    const tags = await readTags(`${dir}/a.${kind}`);
+    expect(tags).toMatchObject({ Model: 'Fixture FX-1', OffsetTimeOriginal: '-07:00' });
+    expect(Object.keys(tags).sort()).toEqual([...TAGS].sort());
   });
 
   it('reads a file with no details as empty, and fails on a missing one', async () => {
@@ -54,6 +63,34 @@ describe('a location in a file', () => {
     expect(await hasLocation(gps())).toBe(true);
     expect(await hasLocation(readFileSync(fixture('gps.webp')))).toBe(true);
     expect(await hasLocation(readFileSync(fixture('plain.jpg')))).toBe(false);
+  });
+
+  it('is noticed in a TIFF, and in a PNG that hides its details as text', async () => {
+    // A JPEG's camera data is a small TIFF, so it stands in for one here.
+    const tiff = (await sharp(fixture('gps.jpg')).metadata()).exif.subarray(6);
+    expect(tiff.toString('latin1', 0, 2)).toMatch(/II|MM/);
+    expect(await hasLocation(tiff)).toBe(true);
+    expect(await hasLocation(await sharp(fixture('plain.jpg')).tiff().toBuffer())).toBe(false);
+    const png = await sharp(fixture('plain.jpg')).png().toBuffer();
+    expect(await hasLocation(png)).toBe(false);
+    const text = Buffer.from('tEXtRaw profile type exif\0\nexif\n 4\n00000000\n', 'latin1');
+    const chunk = Buffer.concat([Buffer.alloc(4), text, Buffer.alloc(4)]);
+    chunk.writeUInt32BE(text.length - 4);
+    chunk.writeUInt32BE(crc32(text), chunk.length - 4);
+    const old = Buffer.concat([png.subarray(0, 33), chunk, png.subarray(33)]);
+    expect(await hasLocation(old)).toBe(true);
+  });
+
+  it.each([
+    'geo:lat="51.5" geo:long="-0.1"',
+    'drone-dji:Latitude="51.5"',
+    'drone-dji:GpsLatitude="51.5"',
+  ])('is noticed and removed when written as %s', async (field) => {
+    const xmp = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#" xmlns:drone-dji="http://www.dji.com/drone-dji/1.0/" ${field}/></rdf:RDF></x:xmpmeta>`;
+    const file = await sharp(fixture('plain.jpg')).withXmp(xmp).jpeg().toBuffer();
+    expect(await hasLocation(file)).toBe(true);
+    const after = await withoutLocation(file);
+    expect(after.toString('latin1')).not.toContain('51.5');
   });
 
   it('is removed without touching the picture or the other details', async () => {

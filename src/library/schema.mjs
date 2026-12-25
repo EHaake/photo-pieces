@@ -35,7 +35,12 @@ const label = z.union([z.string(), z.number()]).transform(String).optional();
 const shapes = {
   journal: {
     title: z.string(),
-    date: z.coerce.date(),
+    date: z
+      .union([z.date(), z.string()])
+      .transform((value) => new Date(value))
+      .refine((value) => !Number.isNaN(value.valueOf()), {
+        message: 'date is written as 2026-06-05',
+      }),
     description: z.string().optional(),
     categories: z.array(z.string()).optional(),
     at,

@@ -85,6 +85,42 @@ describe('a mistake is named with its file', () => {
       add('::sparkle{a=1}'),
       /index\.md \(line 19\): there is no block called "sparkle"/,
     ],
+    [
+      'a mistyped block',
+      add('::pair ./ridge.jpg ./trail.jpg'),
+      /line 19\): there is no block called "pair"/,
+    ],
+    ['a mistyped container', add(':::study two words\nx\n:::'), /no block called "study"/],
+    ['a block in mid-sentence', add('text ::sparkle end'), /no block called "sparkle"/],
+    ['a photo written as HTML', add('<img src="./_ridge.jpg" alt="x">'), /line 19\): .* is HTML/],
+    ['HTML inside a sentence', add('so <img src="./_ridge.jpg"> it is'), /is HTML/],
+    ['a comment never closed', add('%% note to self'), /never closed/],
+    [
+      "a draft shown by a photo's note",
+      { 'photographs/_dock.md': '![A view](./unfinished.jpg)\n' },
+      /_dock\.md: it shows "unfinished", which is a draft/,
+    ],
+    [
+      'a near miss of draft',
+      { 'photographs/_dock.md': '---\nDraft: true\n---\n' },
+      /"Draft" should be "draft"/,
+    ],
+    [
+      'a time with a zone on it',
+      { 'photographs/_dock.md': '---\ntime: 2026-06-05T06:40:00-07:00\n---\n' },
+      /_dock\.md: time: .*own clock/,
+    ],
+    [
+      'a time that is only a date',
+      { 'photographs/_dock.md': '---\ntime: 2026-06-05\n---\n' },
+      /_dock\.md: time: /,
+    ],
+    ['a date that is a number', { [ENTRY]: entry.replace('2026-08-28', '5') }, /index\.md: date: /],
+    [
+      'a photo no browser shows',
+      { 'photographs/scan.tif': photo },
+      /scan\.tif: .*Export it as a JPEG/,
+    ],
     ['an unknown container', add(':::study\nx\n:::'), /no block called "study"/],
     ['a private photo shown', add('![x](./_ridge.jpg)'), /is private/],
     ['a photo from outside', add('![x](https://example.com/a.jpg)'), /outside the vault/],
@@ -163,11 +199,24 @@ describe('a mistake is named with its file', () => {
     expect(await problemsWith(add('It was 6:40am, ratio 3:2, note:this.'))).toEqual([]);
   });
 
-  it('a draft may be unfinished without hiding it from the checks', async () => {
-    const files = {
-      'journal/not-ready/index.md':
-        '---\ntitle: D\ndate: 2026-01-01\ndraft: true\n---\n\n![x](./secret.jpg)\n\n![y](../../photographs/unfinished.jpg)\n',
-    };
-    expect(await problemsWith(files)).toEqual([]);
+  it('checks a draft too, though it may show other drafts', async () => {
+    const draft = (line) => ({
+      'journal/not-ready/index.md': `---\ntitle: D\ndate: 2026-01-01\ndraft: true\n---\n\n${line}\n`,
+    });
+    expect(await problemsWith(draft('![y](../../photographs/unfinished.jpg)'))).toEqual([]);
+    expect(await problemsWith(draft('![x](./gone.jpg)'))).toEqual([
+      expect.stringMatching(/not-ready\/index\.md \(line 7\): "\.\/gone\.jpg" doesn't exist/),
+    ]);
+  });
+
+  it('a folder that is not the content', async () => {
+    const { problems } = await readLibrary(repo('tests'), { details: false });
+    expect(problems.join()).toMatch(/Is it the right one/);
+  });
+
+  it("leaves the author's own comments out of the checks", async () => {
+    const text =
+      '%% for me: ![x](./gone.jpg) %%\n\n%%\nmore\n\n::sparkle\n\n- a\n%%\n\n<!-- and this -->';
+    expect(await problemsWith(add(text))).toEqual([]);
   });
 });

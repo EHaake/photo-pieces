@@ -14,16 +14,19 @@ import {
   PHOTO_NAME,
   PLACE_NONE,
   SLUG,
+  UNPUBLISHABLE,
   baseOf,
+  extensionOf,
   isPhotoFile,
   isPrivateName,
+  lettersOff,
   nearestName,
   photoId,
   privateOwner,
   readableName,
 } from './names.mjs';
-import { schemas, unknownFields } from './schema.mjs';
-import { captureTime } from './time.mjs';
+import { schemas, unknownFields, withoutBlankFields } from './schema.mjs';
+import { captureTime, parseWrittenTime } from './time.mjs';
 
 const list = async (dir) =>
   existsSync(dir)
@@ -62,7 +65,9 @@ async function folder(root, path, entry, problems) {
           `${where}: a photo's name becomes its address, so use letters, digits, - and _`,
         );
       } else if (isPrivateName(base)) privates.push({ path: where, base });
-      else photos.push({ id: photoId(entry, base), path: where, entry, base });
+      else if (UNPUBLISHABLE.includes(extensionOf(item.name))) {
+        problems.push(`${where}: browsers can't show this kind of file. Export it as a JPEG`);
+      } else photos.push({ id: photoId(entry, base), path: where, entry, base });
     } else if (item.name.endsWith('.md') && item.name.startsWith('_')) {
       notes.set(item.name.slice(1, -3), where);
     } else files.push({ name: item.name, where });
@@ -86,6 +91,9 @@ async function folder(root, path, entry, problems) {
 export async function readLibrary(root, { details = true, colours = false } = {}) {
   const problems = [];
   const notes = [];
+  if (!existsSync(join(root, 'journal')) && !existsSync(join(root, 'photographs'))) {
+    problems.push(`${root} has no journal/ or photographs/ folder. Is it the right one?`);
+  }
 
   const read = async (where, kind) => {
     const raw = await readFile(join(root, where), 'utf8');
@@ -96,17 +104,34 @@ export async function readLibrary(root, { details = true, colours = false } = {}
       problems.push(`${where}: its properties can't be read (${error.message.split('\n')[0]})`);
       return null;
     }
+    // YAML turns a full time into an instant and forgets what was typed, so
+    // the line itself is checked. A zone on it would silently move the time.
+    const time = /^time:[ \t]*(.*?)[ \t]*(?:[ \t]#.*)?$/m.exec(parsed.rawFrontmatter)?.[1];
+    if (
+      kind === 'note' &&
+      time &&
+      parseWrittenTime(time.replace(/^(["'])(.*)\1$/, '$2')) === null
+    ) {
+      problems.push(
+        `${where}: time: "${time}" should be like 06:40 or 2026-06-05 06:40, on the place's own clock`,
+      );
+      return null;
+    }
+    const filled = withoutBlankFields(parsed.frontmatter);
     const result = schemas[kind].safeParse(parsed.frontmatter);
     if (!result.success) {
       for (const issue of result.error.issues) {
         const field = issue.path.join('.') || 'properties';
-        const missing = issue.code === 'invalid_type' && /undefined/.test(issue.message);
+        const missing = issue.path.length === 1 && !(issue.path[0] in filled);
         problems.push(`${where}: ${field}: ${missing ? 'this is needed' : issue.message}`);
       }
       return null;
     }
     for (const field of unknownFields(kind, parsed.frontmatter)) {
-      notes.push(`${where}: "${field}" isn't something the site reads`);
+      // A slip in this one would publish something meant to stay hidden.
+      if (lettersOff(field.toLowerCase(), 'draft') <= 1) {
+        problems.push(`${where}: "${field}" should be "draft"`);
+      } else notes.push(`${where}: "${field}" isn't something the site reads`);
     }
     return { data: result.data, body: parsed.content };
   };
@@ -241,7 +266,12 @@ export async function readLibrary(root, { details = true, colours = false } = {}
     });
   }
   for (const photo of photos.values()) {
-    if (photo.notePath && photo.noteBody.trim()) await render(photo.notePath, photo.noteBody);
+    if (!photo.notePath || !photo.noteBody.trim()) continue;
+    await render(photo.notePath, photo.noteBody, ({ id }) => {
+      if (photos.get(id)?.draft && !photo.draft) {
+        problems.push(`${photo.notePath}: it shows "${id}", which is a draft`);
+      }
+    });
   }
   for (const gallery of galleries.values()) {
     for (const id of gallery.data?.images ?? []) {
