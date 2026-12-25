@@ -1,34 +1,10 @@
-# build output
 dist/
-.output/
-
-# dependencies
 node_modules/
-
-# generated types
 .astro/
-
-# environment variables
-.env
-.env.production
-
-# macOS
+.cache/
+.wrangler/
+.env*
 .DS_Store
-
-# logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# lychee's link-check cache, written when the workflow's command is run locally
-.lycheecache
-
-# editor / agent local state
-.codex/
+*.log
 .claude/*
-# ...except the SDD model/effort settings, which are part of the constitution
 !.claude/settings.json
-
-# Obsidian plugin build artifact (see obsidian-plugin/README.md)
-obsidian-plugin/main.js
