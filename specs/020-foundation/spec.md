@@ -15,7 +15,7 @@ photographer's words and photos outside it, and one command that
 publishes them. At the end he writes a line in Obsidian, drops a photo
 beside it, runs the command, and sees both at an address only he can
 open. The page is deliberately plain. How the site looks is being settled
-in the prototype pieces, and nothing here depends on the answer.
+separately, in sketches, and nothing here depends on the answer.
 
 ## Goals
 
