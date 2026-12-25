@@ -1,0 +1,30 @@
+# Photos live in the photo storage, never here. "pp publish" stores them.
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[pP][nN][gG]
+*.[wW][eE][bB][pP]
+*.[aA][vV][iI][fF]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.[gG][iI][fF]
+*.[hH][eE][iI][cCfF]
+*.[hH][iI][fF]
+*.[bB][mM][pP]
+*.[pP][sS][dD]
+*.[dD][nN][gG]
+*.[aA][rR][wW]
+*.[nN][eE][fF]
+*.[cC][rR][23]
+*.[rR][aA][fF]
+*.[rR][wW]2
+*.[oO][rR][fF]
+*.[pP][eE][fF]
+*.3[fF][rR]
+*.[fF][fF][fF]
+
+# Older copies the command sets aside, on this Mac only.
+/.pp/
+
+.DS_Store
+.obsidian/
+.trash/

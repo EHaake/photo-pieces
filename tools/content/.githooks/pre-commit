@@ -1,0 +1,9 @@
+#!/bin/sh
+# Refuses an image, even one added by force.
+images=$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR |
+  grep -iE '\.(jpe?g|png|webp|avif|tiff?|gif|heic|heif|hif|bmp|psd|dng|arw|nef|cr[23]|raf|rw2|orf|pef|3fr|fff)$')
+if [ -n "$images" ]; then
+  echo "Photos don't go in this repository. \"pp publish\" stores them:" >&2
+  echo "$images" >&2
+  exit 1
+fi

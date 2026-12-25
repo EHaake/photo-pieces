@@ -1,45 +1,51 @@
 #!/bin/sh
-# The constitution's verification command (CLAUDE.md, "Verification"):
-# build, type-check, and test, printing a short summary instead of the
-# raw logs — the full build log runs to ~800 lines, and every agent that
-# reads one carries it in its context. Green means every EXIT line is 0
-# and vitest reports no failures. Full logs stay in $LOGDIR for anyone
-# who needs the detail.
+# Every check, with a short summary instead of the raw logs. Green means
+# every EXIT line is 0. The full logs stay in $LOGDIR.
 #
 #   sh scripts/verify.sh            # everything
-#   sh scripts/verify.sh tests      # vitest only (fast, for a pure-rule task)
+#   sh scripts/verify.sh tests      # the tests only
 set -u
-TMP=${TMPDIR:-/tmp}; LOGDIR=${VERIFY_LOGDIR:-${TMP%/}/photo-pieces-verify}
+TMP=${TMPDIR:-/tmp}
+LOGDIR=${VERIFY_LOGDIR:-${TMP%/}/photo-pieces-verify}
 mkdir -p "$LOGDIR"
-only=${1:-all}
+rm -f "$LOGDIR"/*.log "$LOGDIR"/*.exit
+failed=0
 
-if [ "$only" != tests ]; then
-  # The content store caches entry data between builds. Bodies render at
-  # page build (deferRender, src/content.config.ts), so a transform change
-  # no longer needs this; the removal stays as cheap insurance.
-  rm -f node_modules/.astro/data-store.json
-  { npm run build 2>&1; echo "BUILD EXIT $?"; } > "$LOGDIR/build.log"
-  echo "## build (full log: $LOGDIR/build.log)"
-  # Anything the registry, the transform, or Astro flagged, capped.
-  grep -nE "error|Error|ERROR|warn|WARN|\[images\]|\[places\]|failed|Failed" "$LOGDIR/build.log" \
-    | grep -vE "no GPS|0 errors|0 warnings" | head -n 30
-  grep -E "page\(s\) built|Indexed [0-9]+ pages|\[prune-originals\]|\[check-no-gps\]|\[check-no-dev-routes\]|\[check-motion\]|BUILD EXIT" "$LOGDIR/build.log"
-  if ! grep -q "BUILD EXIT 0" "$LOGDIR/build.log"; then
-    echo "--- last 40 lines"; tail -n 40 "$LOGDIR/build.log"
+run() {
+  name=$1
+  shift
+  "$@" > "$LOGDIR/$name.log" 2>&1
+  echo $? > "$LOGDIR/$name.exit"
+}
+report() {
+  name=$1
+  code=$(cat "$LOGDIR/$name.exit" 2> /dev/null || echo 'none, it never finished')
+  echo "## $name (full log: $LOGDIR/$name.log)"
+  grep -E "$2" "$LOGDIR/$name.log"
+  echo "$name EXIT $code"
+  if [ "$code" != 0 ]; then
+    failed=1
+    echo "--- last 40 lines"
+    tail -n 40 "$LOGDIR/$name.log"
   fi
+}
 
-  { npx astro check 2>&1; echo "CHECK EXIT $?"; } > "$LOGDIR/check.log"
-  echo "## astro check"
-  grep -E "^- [0-9]+ (errors|warnings|hints)|CHECK EXIT" "$LOGDIR/check.log" | tr '\n' ' '; echo
-  if ! grep -q "CHECK EXIT 0" "$LOGDIR/check.log"; then
-    echo "--- last 40 lines"; tail -n 40 "$LOGDIR/check.log"
-  fi
+# Side by side, except that the type check needs what the build leaves.
+run tests npm test &
+if [ "${1:-all}" != tests ]; then
+  # Always the test content here, whatever this computer is set up to use.
+  PP_CONTENT=tests/content
+  export PP_CONTENT
+  run format npm run format:check
+  run build npm run build
+  run types npm run check
 fi
+wait
 
-{ npx vitest run 2>&1; echo "TEST EXIT $?"; } > "$LOGDIR/test.log"
-echo "## vitest (full log: $LOGDIR/test.log)"
-grep -E "Test Files|Tests  |TEST EXIT" "$LOGDIR/test.log"
-if ! grep -q "TEST EXIT 0" "$LOGDIR/test.log"; then
-  echo "--- failures"; grep -nE "FAIL|AssertionError|Error:|✗|×" "$LOGDIR/test.log" | head -n 30
-  echo "--- last 40 lines"; tail -n 40 "$LOGDIR/test.log"
+if [ "${1:-all}" != tests ]; then
+  report format 'All matched|warn'
+  report build 'page\(s\) built|\[hidden\]|\[location\]|ERROR|WARN'
+  report types '^- [0-9]+'
 fi
+report tests 'Test Files|Tests  |FAIL'
+exit $failed

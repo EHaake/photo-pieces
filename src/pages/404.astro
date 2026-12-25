@@ -1,16 +1,12 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import { withBase } from '../lib/url';
-import { t } from '../i18n';
+import Plain from '../layouts/Plain.astro';
 ---
 
-<BaseLayout title={t('notFound.title')} description={t('notFound.description')}>
-  <section class="hero section">
-    <p class="eyebrow">{t('notFound.eyebrow')}</p>
-    <h1>{t('notFound.heading')}</h1>
-    <p class="lead">{t('notFound.lead')}</p>
-    <div class="action-row" aria-label={t('notFound.linksLabel')}>
-      <a class="button" href={withBase('/')}>{t('notFound.home')}</a>
-    </div>
-  </section>
-</BaseLayout>
+<Plain title="Nothing here">
+  <main>
+    <h1>Nothing here</h1>
+    <p>
+      <a href="/">Everything published</a>
+    </p>
+  </main>
+</Plain>
