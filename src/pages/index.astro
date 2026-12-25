@@ -1,0 +1,44 @@
+---
+import { Image } from 'astro:assets';
+import { getCollection } from 'astro:content';
+import { photos } from 'virtual:photos';
+import Plain from '../layouts/Plain.astro';
+import { entryUrl, photoUrl } from '../library/names.mjs';
+
+const entries = (await getCollection('journal')).sort(
+  (a, b) => b.data.date.getTime() - a.data.date.getTime(),
+);
+---
+
+<Plain title="Photo-Pieces, test site">
+  <main>
+    <h1>Everything published</h1>
+    <p class="quiet">A plain test page. It says nothing about how the site will look.</p>
+
+    <h2>Journal</h2>
+    <ul>
+      {entries.map((entry) => (
+        <li>
+          <a href={entryUrl(entry.id)}>{entry.data.title}</a>
+        </li>
+      ))}
+    </ul>
+
+    <h2>Photographs</h2>
+    <ul class="photos">
+      {photos.map((photo) => (
+        <li>
+          <a href={photoUrl(photo.id)} data-photo={photo.id}>
+            <Image
+              src={photo.image}
+              alt={photo.alt}
+              width={480}
+              sizes="(max-width: 34rem) 90vw, 18rem"
+            />
+          </a>
+          <span class="quiet">{photo.title}</span>
+        </li>
+      ))}
+    </ul>
+  </main>
+</Plain>

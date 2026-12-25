@@ -24,6 +24,10 @@ export function withoutBlankFields(value) {
   );
 }
 
+/**
+ * @template {import('astro/zod').z.ZodRawShape} T
+ * @param {T} shape
+ */
 const blankIsUnset = (shape) => z.preprocess(withoutBlankFields, z.object(shape));
 const at = z.string().trim().optional();
 const label = z.union([z.string(), z.number()]).transform(String).optional();
@@ -75,9 +79,12 @@ const shapes = {
   },
 };
 
-export const schemas = Object.fromEntries(
-  Object.entries(shapes).map(([kind, shape]) => [kind, blankIsUnset(shape)]),
-);
+export const schemas = {
+  journal: blankIsUnset(shapes.journal),
+  note: blankIsUnset(shapes.note),
+  place: blankIsUnset(shapes.place),
+  gallery: blankIsUnset(shapes.gallery),
+};
 
 // Obsidian adds these to a file on its own.
 const OBSIDIAN = new Set(['aliases', 'cssclasses', 'tags', 'position']);
