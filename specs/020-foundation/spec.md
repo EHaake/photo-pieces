@@ -1,7 +1,7 @@
 # Spec: Foundation
 
-**Status**: Draft, waiting for the product owner's approval. No code is
-written until then.
+**Status**: Approved by the product owner, 2026-12-25, with the new project
+rules.
 **Depends on**: nothing that ships. It replaces the site built by specs
 001–018 and carries parts over from the paused branch
 `019-the-image-page-refined`.
