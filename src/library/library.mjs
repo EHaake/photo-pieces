@@ -9,6 +9,7 @@ import remarkDirective from 'remark-directive';
 import sharp from 'sharp';
 import { remarkPhotos } from './blocks.mjs';
 import { mainColours } from './colours.mjs';
+import { eachOf } from './each.mjs';
 import { exposureOf, readTags } from './exif.mjs';
 import {
   PHOTO_NAME,
@@ -34,19 +35,6 @@ const list = async (dir) =>
         .filter((e) => !e.name.startsWith('.'))
         .sort((a, b) => (a.name < b.name ? -1 : 1))
     : [];
-
-async function eachOf(items, limit, work) {
-  const out = new Array(items.length);
-  let next = 0;
-  const run = async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await work(items[i]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
-  return out;
-}
 
 /** Every photo and note under one folder, public and private. */
 async function folder(root, path, entry, problems) {

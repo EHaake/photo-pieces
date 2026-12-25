@@ -1,0 +1,23 @@
+# Tells the site to build again when something is published.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the site to build
+        env:
+          DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "The DEPLOY_HOOK secret isn't set, so the site wasn't told." >&2
+            exit 1
+          fi
+          curl --fail --silent --show-error --retry 3 -X POST "$DEPLOY_HOOK" > /dev/null
