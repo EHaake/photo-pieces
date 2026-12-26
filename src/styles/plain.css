@@ -1,0 +1,129 @@
+/* Deliberately plain. How the site looks is being settled in sketches, and
+   nothing here is a proposal for it. */
+:root {
+  color-scheme: light;
+  font:
+    17px/1.6 system-ui,
+    sans-serif;
+  color: #1c1c1c;
+  background: #fff;
+}
+
+body {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 6rem;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid #1c1c1c;
+  outline-offset: 3px;
+}
+
+h1,
+h2 {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+p {
+  max-width: 38rem;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.quiet {
+  color: #5c5c5c;
+}
+
+.photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 2rem 1.25rem;
+  align-items: end;
+  padding: 0;
+  list-style: none;
+}
+
+.entry p:has(> a[data-photo]) {
+  max-width: none;
+  margin-block: 2.5rem;
+}
+
+.entry a[data-photo] {
+  display: block;
+  max-width: 38rem;
+}
+
+/* The frame has its final size before the large photo arrives, and shows
+   the small one already on hand until then. */
+.photo {
+  width: min(100%, 88vh * var(--w) / var(--h));
+  aspect-ratio: var(--w) / var(--h);
+  background-size: 100% 100%;
+  view-transition-name: photo;
+}
+
+.photo img {
+  width: 100%;
+  height: 100%;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1.5rem;
+}
+
+dt {
+  color: #5c5c5c;
+}
+
+dd {
+  margin: 0;
+}
+
+.colours {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.colours span {
+  width: 2rem;
+  height: 1.5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  ::view-transition-group(photo) {
+    animation-duration: 420ms;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+  }
+
+  /* The photo being left stays solid underneath while the arriving one
+     fades in above it, so a photo still loading is never a pale gap. */
+  ::view-transition-old(photo) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-new(photo) {
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 260ms;
+  }
+}

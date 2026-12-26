@@ -1,0 +1,86 @@
+---
+import { Image } from 'astro:assets';
+import { getEntry, render } from 'astro:content';
+import { photos } from 'virtual:photos';
+import Plain from '../../layouts/Plain.astro';
+import { entryUrl } from '../../library/names.mjs';
+import { readableTime } from '../../library/time.mjs';
+
+export function getStaticPaths() {
+  return photos.map((photo) => ({ params: { id: photo.id }, props: { photo } }));
+}
+const { photo } = Astro.props;
+const note = photo.note ? await getEntry('notes', photo.note) : null;
+const Note = note ? (await render(note)).Content : null;
+const entry = photo.entry ? await getEntry('journal', photo.entry) : null;
+
+const { exposure, time } = photo;
+const facts = [
+  [
+    'Taken',
+    time && readableTime(time.local) + (time.source === 'camera' ? ' (camera’s clock)' : ''),
+  ],
+  ['Place', photo.place?.title],
+  ['Camera', exposure.camera],
+  ['Lens', exposure.lens],
+  [
+    'Exposure',
+    [exposure.focalLength, exposure.aperture, exposure.shutter, exposure.iso]
+      .filter(Boolean)
+      .join(', '),
+  ],
+  ['Size', `${photo.width} × ${photo.height}`],
+].filter(([, value]) => value);
+---
+
+<Plain title={photo.title}>
+  <link slot="head" rel="expect" href="#photo" blocking="render" />
+  <main>
+    <div class="photo" id="photo" style={`--w: ${photo.width}; --h: ${photo.height}`}>
+      <Image
+        src={photo.image}
+        alt={photo.alt}
+        width={Math.min(photo.width, 2400)}
+        loading="eager"
+        fetchpriority="high"
+      />
+    </div>
+    <script is:inline>
+      try {
+        const small = JSON.parse(sessionStorage.getItem('carried-photo'));
+        if (small?.to === location.pathname) {
+          document.getElementById('photo').style.backgroundImage =
+            `url(${JSON.stringify(small.src)})`;
+        }
+      } catch {}
+    </script>
+    <h1>{photo.title}</h1>
+    {photo.caption && <p>{photo.caption}</p>}
+    {Note && <Note />}
+    <dl>
+      {facts.map(([name, value]) => (
+        <>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </>
+      ))}
+      <dt>Colours</dt>
+      <dd class="colours">
+        {photo.colours.map(({ hex }) => (
+          <span style={`background:${hex}`} title={hex} />
+        ))}
+      </dd>
+      {entry && (
+        <>
+          <dt>From</dt>
+          <dd>
+            <a href={entryUrl(entry.id)}>{entry.data.title}</a>
+          </dd>
+        </>
+      )}
+    </dl>
+    <p>
+      <a href="/">Everything published</a>
+    </p>
+  </main>
+</Plain>
